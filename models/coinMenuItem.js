@@ -32,6 +32,7 @@ export let CoinMenuItem = GObject.registerClass(
       this.panelMenu = panelMenu;
       this.current_price = '...';
       this._isDestroyed = false;
+      this._fetchGen = 0;
 
       this.add_style_class_name('popup-submenu-menu-item');
       this._switch = new PopupMenu.Switch(this.activeCoin);
@@ -55,6 +56,9 @@ export let CoinMenuItem = GObject.registerClass(
         y_align: Clutter.ActorAlign.CENTER,
       });
       this.add_child(this.nameLbl);
+      // Titles are user-provided and rendered via Pango markup later; escape
+      // any markup-significant characters so they can't break layout.
+      this.nameLbl.clutter_text.text = GLib.markup_escape_text(this.title || this.symbol, -1);
 
       let expander = new St.Bin({
         style_class: 'popup-menu-item-expander',
@@ -205,9 +209,10 @@ export let CoinMenuItem = GObject.registerClass(
 
     async _doFetchAndReschedule(menuItem) {
       if (this._isDestroyed) return;
-      
-      let success = await this._refreshPrice(menuItem);
-      if (this._isDestroyed) return;
+
+      const gen = this._fetchGen;
+      let success = await this._refreshPrice(menuItem, gen);
+      if (this._isDestroyed || gen !== this._fetchGen) return;
 
       let userInterval = Settings.get_update_interval() || 5;
       if (userInterval < 10) userInterval = 10; // floor to avoid rate-limiting
@@ -217,43 +222,43 @@ export let CoinMenuItem = GObject.registerClass(
       } else {
         let maxBackoff = 60; // Cap error retries to 60 seconds max
         if (this._currentRetryInterval < maxBackoff) {
-           this._currentRetryInterval = Math.min(this._currentRetryInterval * 2, maxBackoff);
-           if (this._currentRetryInterval < 10) this._currentRetryInterval = 10;
+          this._currentRetryInterval = Math.min(this._currentRetryInterval * 2, maxBackoff);
+          if (this._currentRetryInterval < 10) this._currentRetryInterval = 10;
         } else {
-           this._currentRetryInterval = maxBackoff;
+          this._currentRetryInterval = maxBackoff;
         }
       }
 
       this._scheduleNextFetch(menuItem, false);
     }
 
-    async _refreshPrice(menuItem) {
+    async _refreshPrice(menuItem, gen) {
       try {
         let result = await this._getPrice();
-        if (this._isDestroyed) return false;
+        if (this._isDestroyed || gen !== this._fetchGen) return false;
         if (!result || result.price === undefined || result.price === null) return false;
 
         let isError = (result.price === '...' || result.price === 'Error');
 
         this.current_price = result.price;
         this.current_change = result.change;
-        this.nameLbl.text = `${this.title || this.symbol}`;
+        this.nameLbl.text = GLib.markup_escape_text(this.title || this.symbol, -1);
         this.priceLbl.text = `${result.price}`;
 
-        if (!isError && typeof result.change === 'number') {
-           let sign = result.change > 0 ? '+' : '';
-           let colorClass = result.change > 0 ? 'crypto-up' : 'crypto-down';
-           this.changeLbl.text = `${sign}${result.change.toFixed(2)}%`;
-           this.changeLbl.style_class = `itemLabel text-align-right crypto-change ${colorClass}`;
+        if (!isError && typeof result.change === 'number' && Number.isFinite(result.change)) {
+          let sign = result.change > 0 ? '+' : '';
+          let colorClass = result.change > 0 ? 'crypto-up' : 'crypto-down';
+          this.changeLbl.text = `${sign}${result.change.toFixed(2)}%`;
+          this.changeLbl.style_class = `itemLabel text-align-right crypto-change ${colorClass}`;
         } else {
-           this.changeLbl.text = '...';
-           this.changeLbl.style_class = 'itemLabel text-align-right crypto-change';
+          this.changeLbl.text = '...';
+          this.changeLbl.style_class = 'itemLabel text-align-right crypto-change';
         }
 
         if (this.activeCoin) {
           this._updateMenuCoinItems(menuItem, false);
         }
-        
+
         return !isError;
       } catch (error) {
         return false;
@@ -300,6 +305,7 @@ export let CoinMenuItem = GObject.registerClass(
     }
 
     removeTimer() {
+      this._fetchGen++;
       if (this.timeOutTag) {
         GLib.source_remove(this.timeOutTag);
         this.timeOutTag = 0;

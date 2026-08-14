@@ -102,9 +102,16 @@ const Indicator = GObject.registerClass(
       for (const coin of this.coins) {
         this.coinsScrollViewVbox.add_child(coin);
       }
-      this._coinsScrollview.set_height(
-        CryptoUtil.getHeight(this.coinsScrollViewVbox.height),
-      );
+
+      // Height is 0 before the first allocation, so measure on the next
+      // layout pass once the menu items have real natural sizes.
+      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        if (!this._coinsScrollview || !this.coinsScrollViewVbox) return GLib.SOURCE_REMOVE;
+        this._coinsScrollview.set_height(
+          CryptoUtil.getHeight(this.coinsScrollViewVbox.height),
+        );
+        return GLib.SOURCE_REMOVE;
+      });
     }
 
     _setCoinsFromSettings() {
@@ -113,7 +120,6 @@ const Indicator = GObject.registerClass(
 
       for (const c of this.coins) c.destroy();
       this.coins = [];
-      this._invalidateActiveCoinsCache();
       this.menuItem.text = '₿';
 
       for (const coin of _coins) {
@@ -128,6 +134,7 @@ const Indicator = GObject.registerClass(
         let _coin = new CoinMenuItem(coin, this.menuItem, this.coins, this);
         this.coins.push(_coin);
       }
+      this._sortCoinsByChange();
       this._startTicker();
     }
 
@@ -162,33 +169,23 @@ const Indicator = GObject.registerClass(
     }
 
     _advanceTicker() {
-      const activeCoins = this._getActiveCoins();
+      const activeCoins = this.coins.filter(({ activeCoin }) => activeCoin);
       if (activeCoins.length > 0) {
         this.tickerIndex = (this.tickerIndex + 1) % activeCoins.length;
       }
       this._updateTopPanelText();
     }
 
-    _getActiveCoins() {
-      if (!this._activeCoinsCache) {
-        this._activeCoinsCache = this.coins.filter(({ activeCoin }) => activeCoin);
-      }
-      return this._activeCoinsCache;
-    }
-
-    _invalidateActiveCoinsCache() {
-      this._activeCoinsCache = null;
-    }
-
     _formatCoinChange(change) {
-      if (typeof change !== 'number') return '';
-      const color = change > 0 ? '#2ec27e' : (change < 0 ? '#e01b24' : 'inherit');
+      if (typeof change !== 'number' || !Number.isFinite(change)) return '';
+      if (change === 0) return ' (0.0%)';
+      const color = change > 0 ? '#2ec27e' : '#e01b24';
       const sign = change > 0 ? '+' : '';
       return ` (<span foreground="${color}">${sign}${change.toFixed(1)}%</span>)`;
     }
 
     _updateTopPanelText() {
-      const activeCoins = this._getActiveCoins();
+      const activeCoins = this.coins.filter(({ activeCoin }) => activeCoin);
       if (activeCoins.length === 0) {
         this.menuItem.text = '₿';
         return;
@@ -205,9 +202,9 @@ const Indicator = GObject.registerClass(
       } else {
         let markupText = activeCoins
           .map((coin) => {
-             let changeStr = this._formatCoinChange(coin.current_change);
-             let safeTitle = GLib.markup_escape_text(coin.title || coin.symbol, -1);
-             return `${safeTitle} ${coin.current_price || '...'}${changeStr}`;
+            let changeStr = this._formatCoinChange(coin.current_change);
+            let safeTitle = GLib.markup_escape_text(coin.title || coin.symbol, -1);
+            return `${safeTitle} ${coin.current_price || '...'}${changeStr}`;
           })
           .join(' | ');
         this.menuItem.clutter_text.set_markup(markupText);
@@ -242,7 +239,6 @@ const Indicator = GObject.registerClass(
       if (!reordered) return;
 
       this.coins = sorted;
-      this._invalidateActiveCoinsCache();
       for (let i = 0; i < sorted.length; i++) {
         this.coinsScrollViewVbox.set_child_at_index(sorted[i], i);
       }

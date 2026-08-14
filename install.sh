@@ -21,10 +21,12 @@ fi
 
 mkdir -p "$INSTALL_DIR"
 # Copy all contents to the extension directory
-cp -r ./* "$INSTALL_DIR/"
-
-# Also copy hidden files if necessary, although none are critical for the extension runtime
-cp -r ./.[!.]* "$INSTALL_DIR/" 2>/dev/null || true
+# Skip tooling directories (git, codegraph, mimocode) that are not needed at runtime
+if rsync --version >/dev/null 2>&1; then
+  rsync -a --exclude '.git' --exclude '.codegraph' --exclude '.mimocode' ./ "$INSTALL_DIR/"
+else
+  cp -r ./[!.]* "$INSTALL_DIR/"
+fi
 
 # Make sure schemas in target directory are properly compiled
 if command -v glib-compile-schemas &> /dev/null; then

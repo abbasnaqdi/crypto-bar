@@ -15,14 +15,18 @@ export function destroy() {
 
 export let getCoins = function () {
   const settings = _getSettings();
-  let coinJsonStr = String(settings.get_string('coins'));
-  try {
-    let coinJson = JSON.parse(coinJsonStr);
-    return coinJson.coins || [];
-  } catch (e) {
-    return [];
-  }
+  return _parseCoins(String(settings.get_string('coins'))).coins;
 };
+
+function _parseCoins(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.coins)) return parsed;
+  } catch (e) {
+    // fall through to a safe empty shape
+  }
+  return { coins: [] };
+}
 
 export let addCoin = function ({
   id,
@@ -43,19 +47,19 @@ export let addCoin = function ({
     coingecko_id,
   };
   if (_checkIsDuplicate(coin)) return false;
-  let originalCoinsStr = settings.get_string('coins');
-  let originalCoinObj = JSON.parse(originalCoinsStr);
-  originalCoinObj.coins.push(coin);
+  let coinObj = _parseCoins(String(settings.get_string('coins')));
+  coinObj.coins.push(coin);
 
-  settings.set_string('coins', JSON.stringify(originalCoinObj));
+  settings.set_string('coins', JSON.stringify(coinObj));
   return true;
 };
 
-function _checkIsDuplicate(coin) {
+function _checkIsDuplicate(coin, ignoreId) {
   let coins = getCoins();
   for (const _coin of coins)
     if (
-      coin.symbol.toUpperCase() === _coin.symbol &&
+      _coin.id !== ignoreId &&
+      coin.symbol.toUpperCase() === _coin.symbol.toUpperCase() &&
       coin.exchange === _coin.exchange
     )
       return true;
@@ -66,16 +70,15 @@ function _checkIsDuplicate(coin) {
 export let delCoin = function ({ id }) {
   const settings = _getSettings();
 
-  let coinJsonStr = String(settings.get_string('coins'));
-  let coinJson = JSON.parse(coinJsonStr);
-  let coins = coinJson.coins;
+  let coinObj = _parseCoins(String(settings.get_string('coins')));
+  let coins = coinObj.coins;
 
   let index = coins.findIndex((value) => {
     return value.id === id;
   });
   if (index !== -1) coins.splice(index, 1);
 
-  settings.set_string('coins', JSON.stringify(coinJson));
+  settings.set_string('coins', JSON.stringify(coinObj));
 };
 
 export let setCoinId = function (coin) {
@@ -93,8 +96,12 @@ export let setCoinId = function (coin) {
 export let updateCoin = function (coin) {
   const coins = getCoins();
 
+  if (_checkIsDuplicate(coin, coin.id)) return false;
+
+  let found = false;
   for (const _coin of coins) {
     if (_coin.id === coin.id) {
+      found = true;
       _coin.active = Boolean(coin.active);
       _coin.title = coin.title;
       _coin.symbol = coin.symbol.toUpperCase();
@@ -103,7 +110,10 @@ export let updateCoin = function (coin) {
     }
   }
 
+  if (!found) return false;
+
   setCoins(coins);
+  return true;
 };
 
 /**
@@ -112,10 +122,9 @@ export let updateCoin = function (coin) {
 export let setCoins = function (coins) {
   const settings = _getSettings();
 
-  let originalCoinsStr = settings.get_string('coins');
-  let originalCoinObj = JSON.parse(originalCoinsStr);
-  originalCoinObj.coins = coins;
-  settings.set_string('coins', JSON.stringify(originalCoinObj));
+  let coinObj = _parseCoins(String(settings.get_string('coins')));
+  coinObj.coins = coins;
+  settings.set_string('coins', JSON.stringify(coinObj));
 };
 
 export let get_exchange = () => {
@@ -139,31 +148,29 @@ export let get_update_interval = () => {
 
 export let moveCoinUp = function (coin) {
   const settings = _getSettings();
-  let coinJsonStr = String(settings.get_string('coins'));
-  let coinJson = JSON.parse(coinJsonStr);
-  let coins = coinJson.coins;
+  let coinObj = _parseCoins(String(settings.get_string('coins')));
+  let coins = coinObj.coins;
 
   let index = coins.findIndex((value) => value.id === coin.id);
   if (index > 0) {
     let temp = coins[index - 1];
     coins[index - 1] = coins[index];
     coins[index] = temp;
-    settings.set_string('coins', JSON.stringify(coinJson));
+    settings.set_string('coins', JSON.stringify(coinObj));
   }
 };
 
 export let moveCoinDown = function (coin) {
   const settings = _getSettings();
-  let coinJsonStr = String(settings.get_string('coins'));
-  let coinJson = JSON.parse(coinJsonStr);
-  let coins = coinJson.coins;
+  let coinObj = _parseCoins(String(settings.get_string('coins')));
+  let coins = coinObj.coins;
 
   let index = coins.findIndex((value) => value.id === coin.id);
   if (index !== -1 && index < coins.length - 1) {
     let temp = coins[index + 1];
     coins[index + 1] = coins[index];
     coins[index] = temp;
-    settings.set_string('coins', JSON.stringify(coinJson));
+    settings.set_string('coins', JSON.stringify(coinObj));
   }
 };
 

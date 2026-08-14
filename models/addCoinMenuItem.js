@@ -100,16 +100,25 @@ export let AddCoinMenuItem = GObject.registerClass(
       try {
         let result = false;
         if (this.editing_id) {
-          Settings.updateCoin(coin);
-          result = true;
-          this.editing_id = null; // reset after edit
+          result = Settings.updateCoin(coin);
+          if (result) this.editing_id = null; // reset after edit
         } else {
           result = Settings.addCoin(coin);
         }
 
-        if (result) this.panelMenu._buildCoinsSection();
+        if (result) {
+          this.panelMenu._buildCoinsSection();
+        } else {
+          Main.notifyError(
+            'Crypto Tracker',
+            `${coin.symbol} already exists on ${coin.exchange}.`
+          );
+          return;
+        }
       } catch (error) {
-        console.log(error);
+        console.error(error);
+        Main.notifyError('Crypto Tracker', 'Could not save the coin.');
+        return;
       }
 
       this.coinTitle.text = '';
