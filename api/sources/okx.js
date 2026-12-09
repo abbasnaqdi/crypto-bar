@@ -4,7 +4,12 @@ export let OkxClient = {
   async _getPrice(name, vol) {
     try {
       const url = 'https://www.okx.com/api/v5/market/ticker?instId=';
-      const res = await get(url + name + '-' + vol);
+      const res = await get(
+        url +
+          encodeURIComponent(String(name).toUpperCase()) +
+          '-' +
+          encodeURIComponent(String(vol).toUpperCase()),
+      );
 
       if (!res.body) throw new Error('No body');
       const jsonRes = JSON.parse(res.body);

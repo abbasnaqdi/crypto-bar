@@ -4,7 +4,12 @@ export let CryptoClient = {
   async _getPrice(name, vol) {
     try {
       const url = 'https://api.crypto.com/v2/public/get-ticker?instrument_name=';
-      const res = await get(url + name + '_' + vol);
+      const res = await get(
+        url +
+          encodeURIComponent(
+            String(name).toUpperCase() + '_' + String(vol).toUpperCase(),
+          ),
+      );
 
       if (!res.body) throw new Error('No body');
       const jsonRes = JSON.parse(res.body);

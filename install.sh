@@ -5,6 +5,9 @@ UUID="crypto@abbasnaqdi.com"
 INSTALL_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID"
 SCHEMA_DIR="schemas"
 
+# Operate on this script's repository regardless of the caller's cwd.
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+
 echo "Building and compiling schemas..."
 if command -v glib-compile-schemas &> /dev/null; then
   glib-compile-schemas "$SCHEMA_DIR"
@@ -23,7 +26,7 @@ mkdir -p "$INSTALL_DIR"
 # Copy all contents to the extension directory
 # Skip tooling directories (git, codegraph, mimocode) that are not needed at runtime
 if rsync --version >/dev/null 2>&1; then
-  rsync -a --exclude '.git' --exclude '.codegraph' --exclude '.mimocode' ./ "$INSTALL_DIR/"
+  rsync -a --exclude '.git' --exclude '.codegraph' --exclude '.mimocode' --exclude '.agents' --exclude '.claude' --exclude '.codex' --exclude '.remember' --exclude '*.zip' --exclude 'fix_dconf.js' ./ "$INSTALL_DIR/"
 else
   cp -r ./[!.]* "$INSTALL_DIR/"
 fi

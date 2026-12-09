@@ -29,6 +29,7 @@ export let AddCoinMenuItem = GObject.registerClass(
       this.add_child(vbox);
 
       let sourceBoxLayout = new AddCoinSourceBoxLayout(this);
+      this._sourceBox = sourceBoxLayout;
       vbox.add_child(sourceBoxLayout);
 
       let hbox = new St.BoxLayout({ x_expand: true });
@@ -68,24 +69,46 @@ export let AddCoinMenuItem = GObject.registerClass(
     }
 
     async _addCoin() {
-      let symbolText = this.coinSymbol.text;
-      let titleText = this.coinTitle.text;
+      let symbolText = this.coinSymbol.text.trim().toUpperCase();
+      let titleText = this.coinTitle.text.trim();
 
-      if (symbolText === '' || !symbolText.includes('/')) {
+      const parts = symbolText.split('/').map((p) => p.trim());
+      if (parts.length !== 2 || !parts[0] || !parts[1]) {
         Main.notifyError('Crypto Tracker', 'Please enter a valid pair with a slash (e.g., BTC/USDT)');
         return;
       }
+      symbolText = parts.join('/');
 
       let coingecko_id = '';
       if (this.current_exchange === SourceClient.exchanges.coingecko) {
         try {
           coingecko_id = await CryptoUtil.coingecko_symbol_to_id(
-            symbolText.split('/')[0],
+            parts[0],
             this.Me
           );
         } catch (error) {
           console.log(error);
         }
+      }
+
+      // A title-only edit must not change which CoinGecko coin is
+      // priced: when the symbol is unchanged, keep the stored id
+      // instead of trusting a fresh lookup (which can miss, and picks
+      // the first match among duplicate symbols).
+      if (
+        this.editing_id &&
+        this.current_exchange === SourceClient.exchanges.coingecko &&
+        symbolText ===
+          String(this.editing_symbol || '')
+            .toUpperCase()
+            .split('/')
+            .map((p) => p.trim())
+            .join('/')
+      ) {
+        // Only override with a stored id when one exists; otherwise
+        // (e.g. switched to CoinGecko during this edit, where the
+        // original coin has no CoinGecko id) keep the fresh lookup.
+        coingecko_id = this.editing_coingecko_id || coingecko_id;
       }
 
       let coin = {
@@ -101,7 +124,18 @@ export let AddCoinMenuItem = GObject.registerClass(
         let result = false;
         if (this.editing_id) {
           result = Settings.updateCoin(coin);
-          if (result) this.editing_id = null; // reset after edit
+          if (result) {
+            this.editing_id = null; // reset after edit
+            this.editing_active = false;
+            this.editing_symbol = null;
+            this.editing_coingecko_id = null;
+            // Restore the selector to the global default so the next
+            // added coin does not silently inherit the edited coin's
+            // exchange (an explicit source-button click during editing
+            // already persisted that choice as the global default).
+            this.current_exchange = SourceClient.get_exchange();
+            this._sourceBox?.syncExchange(this.current_exchange);
+          }
         } else {
           result = Settings.addCoin(coin);
         }

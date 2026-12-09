@@ -21,6 +21,12 @@ export var change_exchange = (exchange_name) => {
   Settings.change_exchange(exchange_name);
 };
 
+export function destroy() {
+  // Module state survives disable/enable in GNOME Shell, so drop the
+  // cached exchange; the next get_exchange() re-reads the setting.
+  current_exchange = '';
+}
+
 export let get_exchange = () => {
   if (current_exchange !== '') return current_exchange;
   current_exchange = Settings.get_exchange();
@@ -47,11 +53,14 @@ export let getPrice = async function (name, vol, exchange) {
       result = await NobitexClient._getPrice(name, vol);
       break;
     default:
-      return { price: 'Error', change: 0 };
+      return { price: 'Error', change: NaN };
   }
 
   if (!result || typeof result !== 'object' || result.price === 'Error' || isNaN(Number(result.price))) {
-    return { price: '...', change: 0 };
+    // NaN (not 0) so failed coins do not masquerade as genuine 0% movers
+    // in the top panel or the by-change sort; consumers guard with
+    // Number.isFinite and sink/render them as unknown.
+    return { price: '...', change: NaN };
   }
 
   let { maximumFractionDigits, minimumFractionDigits } = _fractionDigits(result.price);
@@ -103,8 +112,14 @@ function _fractionDigits(price) {
     maximumFractionDigits = 4;
     minimumFractionDigits = 4;
   } else if (price < 0.1 && price > 0) {
-    maximumFractionDigits = 5;
-    minimumFractionDigits = 5;
+    // Show ~5 significant digits instead of a fixed 5 decimal places,
+    // which rounded every price below 0.00001 to 0.00000.
+    const digits = Math.min(
+      20,
+      Math.max(5, Math.ceil(-Math.log10(price)) + 4),
+    );
+    maximumFractionDigits = digits;
+    minimumFractionDigits = digits;
   } else if (price <= 0) {
     maximumFractionDigits = 2;
     minimumFractionDigits = 2;

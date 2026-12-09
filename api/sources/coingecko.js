@@ -3,7 +3,7 @@ import {get} from '../request.js';
 export let CoingeckoClient = {
   async _getPrice(name, vol) {
     try {
-      const url = `https://api.coingecko.com/api/v3/simple/price?ids=${name}&vs_currencies=${vol}&include_24hr_change=true`;
+      const url = `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(name)}&vs_currencies=${encodeURIComponent(vol)}&include_24hr_change=true`;
       const res = await get(url);
 
       name = name.toLowerCase();

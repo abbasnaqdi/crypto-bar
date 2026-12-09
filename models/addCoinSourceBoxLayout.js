@@ -46,6 +46,7 @@ export let AddCoinSourceBoxLayout = GObject.registerClass(
     _buildSourceButtons() {
       let sourceBtnsHbox;
       let btns = [];
+      this._exchangeButtons = btns;
       for (let [ind, val] of Object.values(SourceClient.exchanges).entries()) {
         if (ind % 3 === 0) {
           sourceBtnsHbox = new St.BoxLayout({
@@ -76,6 +77,8 @@ export let AddCoinSourceBoxLayout = GObject.registerClass(
           x_expand: true,
         });
 
+        btn._exchange = val;
+
         if (val === SourceClient.get_exchange()) {
           btn.checked = true;
         }
@@ -92,6 +95,15 @@ export let AddCoinSourceBoxLayout = GObject.registerClass(
 
         btns.push(btn);
         sourceBtnsHbox.add_child(btn);
+      }
+    }
+
+    syncExchange(exchange) {
+      this.sourceLbl.text = `Source: ${exchange}`;
+      if (this._exchangeButtons) {
+        for (const btn of this._exchangeButtons) {
+          btn.checked = btn._exchange === exchange;
+        }
       }
     }
   }

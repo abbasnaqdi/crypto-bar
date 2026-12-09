@@ -74,6 +74,10 @@ const Indicator = GObject.registerClass(
       );
       this._coinsScrollview.add_child(this.coinsScrollViewVbox);
       baseMenuItem.add_child(this._coinsScrollview);
+
+      // Clutter's destroy cascade bypasses JS destroy() overrides, so
+      // also stop the ticker from the destroy signal itself.
+      this.connect('destroy', () => this._stopTicker());
     }
 
     _buildAddCoinSection(Me) {
@@ -89,9 +93,17 @@ const Indicator = GObject.registerClass(
         if (!open && this.addCoinSubMenu) {
           this.addCoinSubMenu.editing_id = null;
           this.addCoinSubMenu.editing_active = false;
+          this.addCoinSubMenu.editing_symbol = null;
+          this.addCoinSubMenu.editing_coingecko_id = null;
           if (this.addCoinSubMenu.coinSymbol) this.addCoinSubMenu.coinSymbol.text = '';
           if (this.addCoinSubMenu.coinTitle) this.addCoinSubMenu.coinTitle.text = '';
           if (this.addCoinSubMenu.saveIcon) this.addCoinSubMenu.saveIcon.icon_name = 'list-add-symbolic';
+          // Leaving an edit without saving must not leave the selector
+          // pointing at the edited coin's exchange.
+          this.addCoinSubMenu.current_exchange = SourceClient.get_exchange();
+          this.addCoinSubMenu._sourceBox?.syncExchange(
+            this.addCoinSubMenu.current_exchange,
+          );
         }
       });
     }
@@ -227,8 +239,8 @@ const Indicator = GObject.registerClass(
       if (this.coins.length < 2) return;
 
       const sorted = [...this.coins].sort((a, b) => {
-        const ca = typeof a.current_change === 'number' ? a.current_change : -Infinity;
-        const cb = typeof b.current_change === 'number' ? b.current_change : -Infinity;
+        const ca = Number.isFinite(a.current_change) ? a.current_change : -Infinity;
+        const cb = Number.isFinite(b.current_change) ? b.current_change : -Infinity;
         return cb - ca;
       });
 
@@ -325,6 +337,7 @@ export default class Extension extends Ex {
     this._settings = null;
     CryptoUtil.destroy();
     Request.destroy();
+    SourceClient.destroy();
     Settings.destroy();
   }
 }

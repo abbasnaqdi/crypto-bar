@@ -4,7 +4,13 @@ export let BinanceClient = {
   async _getPrice(name, vol) {
     try {
       const url = 'https://api.binance.com/api/v3/ticker/24hr?symbol=';
-      const res = await get(url + name + vol);
+      // Binance symbols are uppercase-only; encode stored legacy/manual
+      // input so reserved characters cannot break or alter the request.
+      const res = await get(
+        url +
+          encodeURIComponent(String(name).toUpperCase()) +
+          encodeURIComponent(String(vol).toUpperCase()),
+      );
 
       if (!res.body) throw new Error('No body');
       const jsonRes = JSON.parse(res.body);

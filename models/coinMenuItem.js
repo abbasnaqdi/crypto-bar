@@ -9,7 +9,6 @@ import * as SourceClient from '../api/sourceClient.js';
 import * as Settings from '../settings.js';
 
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import * as Util from 'resource:///org/gnome/shell/misc/util.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 export let CoinMenuItem = GObject.registerClass(
@@ -56,9 +55,9 @@ export let CoinMenuItem = GObject.registerClass(
         y_align: Clutter.ActorAlign.CENTER,
       });
       this.add_child(this.nameLbl);
-      // Titles are user-provided and rendered via Pango markup later; escape
-      // any markup-significant characters so they can't break layout.
-      this.nameLbl.clutter_text.text = GLib.markup_escape_text(this.title || this.symbol, -1);
+      // Plain-text label (use_markup is off), so assign the raw title;
+      // markup-escaping here would display entities such as &amp; literally.
+      this.nameLbl.text = this.title || this.symbol || '';
 
       let expander = new St.Bin({
         style_class: 'popup-menu-item-expander',
@@ -110,28 +109,6 @@ export let CoinMenuItem = GObject.registerClass(
       delBtn.connect('clicked', this._delCoin.bind(this, menuItem));
       this.add_child(delBtn);
 
-      let upIcon = new St.Icon({
-        icon_name: 'go-up-symbolic',
-        style_class: 'popup-menu-icon',
-      });
-      let upBtn = new St.Button({
-        child: upIcon,
-        style_class: 'btn m0',
-      });
-      upBtn.connect('clicked', this._moveUp.bind(this, menuItem));
-      this.add_child(upBtn);
-
-      let downIcon = new St.Icon({
-        icon_name: 'go-down-symbolic',
-        style_class: 'popup-menu-icon',
-      });
-      let downBtn = new St.Button({
-        child: downIcon,
-        style_class: 'btn m0',
-      });
-      downBtn.connect('clicked', this._moveDown.bind(this, menuItem));
-      this.add_child(downBtn);
-
       if (this.activeCoin) {
         this._activeCoin(menuItem, true);
       }
@@ -147,6 +124,13 @@ export let CoinMenuItem = GObject.registerClass(
         viewIcon.icon_name = '';
         viewIcon.style_class = `popup-menu-icon exchange-icon ${this.exchange.toLowerCase()}`;
         return Clutter.EVENT_PROPAGATE;
+      });
+
+      // Clutter's destroy cascade bypasses JS destroy() overrides on
+      // children, so also clean up timers from the destroy signal.
+      this.connect('destroy', () => {
+        this._isDestroyed = true;
+        this.removeTimer();
       });
     }
     _activeCoin(menuItem, isInit) {
@@ -242,7 +226,7 @@ export let CoinMenuItem = GObject.registerClass(
 
         this.current_price = result.price;
         this.current_change = result.change;
-        this.nameLbl.text = GLib.markup_escape_text(this.title || this.symbol, -1);
+        this.nameLbl.text = this.title || this.symbol || '';
         this.priceLbl.text = `${result.price}`;
 
         if (!isError && typeof result.change === 'number' && Number.isFinite(result.change)) {
@@ -273,15 +257,19 @@ export let CoinMenuItem = GObject.registerClass(
     }
 
     activate(event) {
-      if (this._switch.mapped) return;
+      // Keyboard activation (Space/Return routed here by the base class)
+      // toggles the switch without closing the menu, mirroring upstream
+      // PopupSwitchMenuItem. Scoped to key events so mouse clicks on the
+      // row and on child buttons keep their existing behaviour.
+      if (event?.type() === Clutter.EventType.KEY_PRESS) {
+        const sym = event.get_key_symbol();
+        if (sym === Clutter.KEY_space || sym === Clutter.KEY_Return) {
+          this._toggle(this.panelMenu?.menuItem);
+          return;
+        }
+      }
 
-      // we allow pressing space to toggle the switch
-      // without closing the menu
-      if (
-        event.type() === Clutter.EventType.KEY_PRESS &&
-        event.get_key_symbol() === Clutter.KEY_space
-      )
-        return;
+      if (this._switch.mapped) return;
 
       super.activate(event);
     }
@@ -331,6 +319,12 @@ export let CoinMenuItem = GObject.registerClass(
         let addCoinMenu = this.panelMenu.addCoinSubMenu;
         addCoinMenu.editing_id = this.id;
         addCoinMenu.editing_active = this.activeCoin;
+        addCoinMenu.editing_symbol = this.symbol;
+        addCoinMenu.editing_coingecko_id = this.coingecko_id;
+        // Editing must keep the coin's own exchange; only an explicit
+        // click on a source button during editing may change it.
+        addCoinMenu.current_exchange = this.exchange;
+        addCoinMenu._sourceBox?.syncExchange(this.exchange);
         addCoinMenu.coinSymbol.text = this.symbol;
         addCoinMenu.coinTitle.text = this.title || '';
         if (addCoinMenu.saveIcon) {
@@ -342,16 +336,6 @@ export let CoinMenuItem = GObject.registerClass(
           addCoinMenu._parent.setOpenState(true);
         }
       }
-    }
-
-    _moveUp(menuItem) {
-      Settings.moveCoinUp({ id: this.id });
-      this.panelMenu._buildCoinsSection();
-    }
-
-    _moveDown(menuItem) {
-      Settings.moveCoinDown({ id: this.id });
-      this.panelMenu._buildCoinsSection();
     }
 
     _openChart() {
