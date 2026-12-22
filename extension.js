@@ -41,6 +41,10 @@ const Indicator = GObject.registerClass(
     constructor(metadata) {
       super(0.0, `${metadata.name} Indicator`, false);
       this.coins = [];
+      this._isDestroyed = false;
+      this._heightIdleId = 0;
+      this._sortIdleId = 0;
+      this._sortPending = false;
       this.menuItem = new St.Label({
         text: '₿',
         y_expand: true,
@@ -76,8 +80,8 @@ const Indicator = GObject.registerClass(
       baseMenuItem.add_child(this._coinsScrollview);
 
       // Clutter's destroy cascade bypasses JS destroy() overrides, so
-      // also stop the ticker from the destroy signal itself.
-      this.connect('destroy', () => this._stopTicker());
+      // also cancel timers and pending layout work from the signal.
+      this.connect('destroy', () => this._cleanup());
     }
 
     _buildAddCoinSection(Me) {
@@ -109,6 +113,8 @@ const Indicator = GObject.registerClass(
     }
 
     _buildCoinsSection() {
+      if (this._isDestroyed) return;
+
       this._setCoinsFromSettings();
 
       for (const coin of this.coins) {
@@ -116,9 +122,15 @@ const Indicator = GObject.registerClass(
       }
 
       // Height is 0 before the first allocation, so measure on the next
-      // layout pass once the menu items have real natural sizes.
-      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-        if (!this._coinsScrollview || !this.coinsScrollViewVbox) return GLib.SOURCE_REMOVE;
+      // layout pass once the menu items have real natural sizes. Only the
+      // newest request matters when coins are added or removed quickly.
+      if (this._heightIdleId) {
+        GLib.source_remove(this._heightIdleId);
+        this._heightIdleId = 0;
+      }
+      this._heightIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        this._heightIdleId = 0;
+        if (this._isDestroyed) return GLib.SOURCE_REMOVE;
         this._coinsScrollview.set_height(
           CryptoUtil.getHeight(this.coinsScrollViewVbox.height),
         );
@@ -169,6 +181,21 @@ const Indicator = GObject.registerClass(
         GLib.source_remove(this.tickerTimeout);
         this.tickerTimeout = 0;
       }
+    }
+
+    _cleanup() {
+      this._isDestroyed = true;
+      this._stopTicker();
+
+      if (this._heightIdleId) {
+        GLib.source_remove(this._heightIdleId);
+        this._heightIdleId = 0;
+      }
+      if (this._sortIdleId) {
+        GLib.source_remove(this._sortIdleId);
+        this._sortIdleId = 0;
+      }
+      this._sortPending = false;
     }
 
     _restartAllCoinTimers() {
@@ -224,19 +251,21 @@ const Indicator = GObject.registerClass(
     }
 
     _sortCoinsByChange() {
-      if (this.coins.length < 2) return;
+      if (this._isDestroyed || this.coins.length < 2) return;
 
       if (this._sortPending) return;
       this._sortPending = true;
-      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+      this._sortIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        this._sortIdleId = 0;
         this._sortPending = false;
+        if (this._isDestroyed) return GLib.SOURCE_REMOVE;
         this._doSortCoinsByChange();
         return GLib.SOURCE_REMOVE;
       });
     }
 
     _doSortCoinsByChange() {
-      if (this.coins.length < 2) return;
+      if (this._isDestroyed || this.coins.length < 2) return;
 
       const sorted = [...this.coins].sort((a, b) => {
         const ca = Number.isFinite(a.current_change) ? a.current_change : -Infinity;
@@ -257,12 +286,17 @@ const Indicator = GObject.registerClass(
     }
 
     destroy() {
-      this._stopTicker();
+      if (this._isDestroyed) return;
+
+      this._cleanup();
       if (this._openStateHandlerId) {
         this.menu.disconnect(this._openStateHandlerId);
         this._openStateHandlerId = null;
       }
       super.destroy();
+      this.coins = [];
+      this._coinsScrollview = null;
+      this.coinsScrollViewVbox = null;
     }
   },
 );
