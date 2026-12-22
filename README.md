@@ -12,7 +12,7 @@
  
 A powerful, minimalist, and highly customizable extension for GNOME Shell to track live cryptocurrency prices and profit/loss directly on your top panel.
 
-> **Note:** This project is a hard fork and massive continuation of the original [Crypto Price Tracker for Gnome-Shell](https://github.com/alipirpiran/Crypto-Price-Tracker-for-Gnome-Shell) project. This version features a new minimalist UI, GNOME 45+ compatibility, 24h Profit/Loss tracking, memory optimizations, and expanded exchange support.
+> **Note:** This project is a hard fork and massive continuation of the original [Crypto Price Tracker for Gnome-Shell](https://github.com/alipirpiran/Crypto-Price-Tracker-for-Gnome-Shell) project. This version features a new minimalist UI, GNOME 45-51 compatibility, 24h Profit/Loss tracking, memory optimizations, and expanded exchange support.
 
 ## New Features & Upgrades
 
@@ -21,7 +21,7 @@ A powerful, minimalist, and highly customizable extension for GNOME Shell to tra
 * **Top Panel Ticker Rotation**: Configurable display mode to smoothly rotate through tracked coins on the top panel instead of crowding the screen.
 * **Minimalist UI Redesign**: Translucent overlays and compact margins allow the extension to flawlessly integrate with any third-party GNOME shell theme (Dark or Light mode).
 * **Memory & CPU Optimized**: Uses batched GNOME Shell timer polling to drastically reduce CPU wakeups and battery drain.
-* **Modern GNOME Compatibility**: Rebuilt preferences engine using `Adw.ActionRow` to natively support GTK4 and GNOME 45-47+.
+* **Modern GNOME Compatibility**: Rebuilt preferences engine using `Adw.ActionRow` to natively support GTK4 and GNOME 45-51, including Ubuntu 26.10.
 
 ## Installation
 

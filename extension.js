@@ -26,6 +26,7 @@ import { Extension as Ex } from 'resource:///org/gnome/shell/extensions/extensio
 import * as SourceClient from './api/sourceClient.js';
 import * as CryptoUtil from './utils/cryptoUtil.js';
 import * as Request from './api/request.js';
+import { createVerticalBoxLayout } from './utils/uiUtil.js';
 
 import * as Settings from './settings.js';
 import { CoinMenuItem } from './models/coinMenuItem.js';
@@ -52,8 +53,7 @@ const Indicator = GObject.registerClass(
       this.coinSection = new PopupMenu.PopupMenuSection();
       this.menu.addMenuItem(this.coinSection);
 
-      this.coinsScrollViewVbox = new St.BoxLayout({
-        vertical: true,
+      this.coinsScrollViewVbox = createVerticalBoxLayout({
         x_expand: false,
       });
       this.coinsCountChangeToScroll = 0;

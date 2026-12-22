@@ -3,6 +3,7 @@ import St from 'gi://St';
 
 import * as SourceClient from '../api/sourceClient.js';
 import * as CryptoUtil from '../utils/cryptoUtil.js';
+import { createVerticalBoxLayout } from '../utils/uiUtil.js';
 import * as Settings from '../settings.js';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -20,9 +21,8 @@ export let AddCoinMenuItem = GObject.registerClass(
       this.current_exchange = SourceClient.get_exchange();
       this.Me = Me;
 
-      let vbox = new St.BoxLayout({
+      let vbox = createVerticalBoxLayout({
         style_class: 'add-coin-vbox',
-        vertical: true,
         x_expand: true,
       });
 

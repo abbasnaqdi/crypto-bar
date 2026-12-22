@@ -3,14 +3,15 @@ import GObject from 'gi://GObject';
 import St from 'gi://St';
 
 import * as SourceClient from '../api/sourceClient.js';
+import {
+  createVerticalBoxLayout,
+  verticalBoxLayoutParams,
+} from '../utils/uiUtil.js';
 
 export let AddCoinSourceBoxLayout = GObject.registerClass(
   class AddCoinSourceBoxLayout extends St.BoxLayout {
     constructor(addCoinMenuItem) {
-      super({
-        vertical: true,
-        x_expand: true,
-      });
+      super(verticalBoxLayoutParams({ x_expand: true }));
       this.addCoinMenuItem = addCoinMenuItem;
 
       let hbox = new St.BoxLayout({
@@ -34,8 +35,7 @@ export let AddCoinSourceBoxLayout = GObject.registerClass(
 
 
 
-      this.sourceSection = new St.BoxLayout({
-        vertical: true,
+      this.sourceSection = createVerticalBoxLayout({
         x_expand: false,
       });
 
